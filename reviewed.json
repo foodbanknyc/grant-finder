@@ -1,0 +1,36 @@
+{
+  "FRI 2026": {
+    "title": "Food Recovery Initiatives — 2026",
+    "agency": "NYS Department of Environmental Conservation",
+    "min": 1000, "max": 100000, "fit": "Strong fit", "admin": "Moderate",
+    "why": "Supports food recovery equipment and staffing for getting surplus food to people in need. Closely aligned with Food Bank distribution operations.",
+    "description": "Three-year project term. Rolling review until funds are exhausted or the solicitation is withdrawn. One award per applicant.",
+    "eligibility": "501(c)(3) nonprofit with a project in New York State; SFS registration and nonprofit prequalification required. Confirm good standing with DEC.",
+    "burden": "25% of total project cost must be matched (about 33% of the grant). Reimbursement documentation, quarterly progress reports and a final report. Moderate is an editorial estimate based on these requirements.",
+    "window": "Rolling from November 2, 2026; published close November 2, 2028 at 3pm. SFS says EDT; RFA says EST—confirm the cutoff with DEC. Funding may run out earlier.",
+    "contact": "organicsgrants@dec.ny.gov | 518-402-8706",
+    "url": "https://dec.ny.gov/sites/default/files/2026-11/FRI_2026_RFA_FINAL.pdf",
+    "documents": [], "reviewed": "2026-11-20"
+  },
+  "FSR 2026": {
+    "title": "Wasted Food Reduction & Food Scraps Recycling — 2026",
+    "agency": "NYS Department of Environmental Conservation",
+    "min": 1000, "max": 300000, "fit": "Conditional fit", "admin": "Moderate",
+    "why": "A fit for a defined food-waste prevention or scraps-recycling project at Food Bank facilities or with partners. Not a general food-purchasing grant.",
+    "description": "Funds waste prevention and food-scraps recycling initiatives in New York State. Three-year project term; one award per applicant. Rolling review subject to remaining funds.",
+    "eligibility": "501(c)(3) nonprofit with a project in New York State; SFS registration and nonprofit prequalification required. The proposed waste-reduction project must meet the RFA.",
+    "burden": "25% of total project cost must be matched. Reimbursement documentation, quarterly reports and a final report. Moderate is an editorial estimate based on these requirements.",
+    "window": "Rolling from November 2, 2026; published close November 2, 2028 at 3pm. SFS says EDT; RFA says EST—confirm the cutoff with DEC. Funding may run out earlier.",
+    "contact": "organicsgrants@dec.ny.gov | 518-402-8706",
+    "url": "https://dec.ny.gov/sites/default/files/2026-11/FSR_2026_RFA_FINAL_0.pdf",
+    "documents": [], "reviewed": "2026-11-20"
+  },
+  "VENTURE_VI": {
+    "agency": "NYS Office of Temporary and Disability Assistance",
+    "fit": "Conditional fit",
+    "why": "Potential fit for SNAP participants’ employment and training services. Review with Food Bank’s workforce team; this is not unrestricted food-distribution support.",
+    "description": "SFS lists this program as Available and includes nonprofits. Award amounts, annual application rounds, reimbursement terms and detailed eligibility have not yet been verified.",
+    "url": "https://otda.ny.gov/contracts/2026/VentureVI/",
+    "reviewed": "2026-11-20"
+  }
+}

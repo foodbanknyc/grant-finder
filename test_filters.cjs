@@ -1,0 +1,18 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert');
+const html=fs.readFileSync(__dirname+'/index.html','utf8'),seed=html.match(/<script id="seed" type="application\/json">([\s\S]*?)<\/script>/)[1],script=html.match(/<script>\s*'use strict';([\s\S]*?)<\/script>/)[1];
+const ctx={Intl,Date,URL,document:{getElementById:()=>({textContent:seed})}};vm.createContext(ctx);vm.runInContext(script.split('function filters()')[0]+';this.testMatches=matches;',ctx);
+const now=Date.parse('2026-11-23T12:00:00Z'),f={q:'',source:'',fit:'best',window:'open',award:''},x={source:'NYS',title:'Food access',description:'equipment',topics:[],fit:'Possible fit',availability:'Open',start:'2026-11-01T10:00:00-05:00',end:'2028-11-02T15:00:00-04:00',min:1000,max:100000};
+assert(ctx.testMatches(x,f,now));
+assert(!ctx.testMatches({...x,end:'2020-01-01'},f,now));
+assert(!ctx.testMatches({...x,fit:'Unlikely fit'},f,now));
+assert(ctx.testMatches({...x,fit:'Unlikely fit'},{...f,fit:'all'},now));
+assert(!ctx.testMatches({...x,end:null,availability:'Check window'},f,now));
+assert(ctx.testMatches({...x,end:null,availability:'Check window'},{...f,window:'all'},now));
+assert(!ctx.testMatches(x,{...f,window:'90'},now));
+assert(!ctx.testMatches({...x,max:null,min:null},{...f,award:'25000'},now));
+assert(ctx.testMatches({...x,max:null,min:null},{...f,award:'unknown'},now));
+assert(ctx.testMatches(x,{...f,q:'equipment'},now));
+assert(!ctx.testMatches(x,{...f,source:'Federal'},now));
+assert(!ctx.testMatches({...x,source:'Federal',end:'2026-11-23T23:59:59-05:00'},f,now));
+assert(ctx.testMatches({...x,source:'Federal',end:'2026-11-23T23:59:59-05:00'},{...f,window:'uncertain'},now));
+console.log('13 filter checks passed');

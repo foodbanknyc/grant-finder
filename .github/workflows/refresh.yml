@@ -2,6 +2,9 @@ name: Refresh government opportunities
 on:
   schedule:
     - cron: '23 11 * * *'
+  push:
+    branches: [main]
+    paths: ['template.html', 'collect.py', '.github/workflows/refresh.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -24,7 +27,6 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - name: Collect public listings
         id: collect
-        continue-on-error: true
         run: python collect.py
       - name: Save refreshed data and source health
         run: |
@@ -39,6 +41,3 @@ jobs:
         with:
           path: public
       - uses: actions/deploy-pages@v4
-      - name: Flag source failures
-        if: steps.collect.outcome == 'failure'
-        run: exit 1

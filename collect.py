@@ -47,20 +47,6 @@ def plain(value):
     text=str(value or '')
     return BeautifulSoup(text, 'html.parser').get_text(' ', strip=True) if '<' in text else html.unescape(text)
 
-def federal_relevance(x):
-    # Only program scope, not boilerplate eligibility or attachment references, establishes relevance.
-    if x.get('detail_status')!='read':return x
-    scope=x['title']+' '+x.get('description','')
-    direct=re.search(r'food bank|foodbank|food pantr|food recover|food rescue|food insecur|emergency food|nutrition assistance|supplemental nutrition assistance|hunger relief|meal delivery|congregate meal|home.delivered meal|community food',scope,re.I)
-    operational=re.search(r'facility improvement|cold storage|warehouse equipment|nonprofit capacity|community development|community services block|volunteer|americorps|diesel emissions reduction|food waste|workforce development|job training|benefits enrollment',x['title'],re.I)
-    specialist=re.search(r'advanced cyberinfrastructure|research|clinical|\bSTEM\b|\bNASA\b|\bROSES\b|defense|department of war|army|navy|air force|embassy|consulate|genome|quantum|fellowship|doctoral|university|universities',x['title'],re.I)
-    if specialist or not (direct or operational):
-        x['fit']='Unlikely fit'
-        x['why']='No direct food-assistance or applicable operating-funding purpose identified. Available in All collected.'
-    elif x['fit']=='Possible fit':
-        x['why']='Food-assistance program overlap.' if direct else 'Potential operating or community-program funding; check NYC and nonprofit eligibility.'
-    return x
-
 
 def passport_detail(x):
     with urllib.request.urlopen(x['url'],timeout=45) as response:
@@ -102,7 +88,18 @@ def classify(x):
         x['fit']='Strong fit' if x['id']=='FRI 2026' else 'Possible fit'
         x['topics']=x['topics'] or ['Food access']
     x['priority_score']=(30 if 'Food access' in x['topics'] else 0)+len(x['topics'])+sum((100 if k=='Food access' else 15) for k,pattern in TOPICS.items() if re.search(pattern,title,re.I))
-    if x['source']=='Federal':federal_relevance(x)
+    # Broad discovery across every source; eligibility uncertainty is a review flag.
+    hard_specialist=re.search(r'advanced cyberinfrastructure|science instruments|genome|quantum|particle physics|molecular|neuroscience|clinical trial|biomedical|weapon|warfighter|combat|broad agency announcement|department of (?:defense|war)|\bNASA\b|\bROSES\b|space technology|embassy|consulate',title,re.I)
+    procurement=x['source']=='NYC' and (re.search(r'construction|^goods',x.get('procurement_category',''),re.I) or re.search(r'sewer|water main|bridge|scaffolding|foodservice products|cleaning products',title,re.I))
+    if x['topics'] and not hard_specialist and not procurement:
+        if x['fit']!='Strong fit':
+            x['fit']='Possible fit'
+            x['why']='Potential overlap: '+', '.join(x['topics'])+'. Stretch or partnership opportunity; verify scope, geography and eligibility.'
+            if eligibility and 'Confirm' not in eligibility and not re.search(r'non.?profit|not.for.profit|unrestricted|other|all entities',eligibility,re.I):
+                x['why']+=' Nonprofits are not explicitly listed; a partner or pass-through route may be needed.'
+    elif hard_specialist:
+        x['fit']='Unlikely fit'
+        x['why']='Specialist technical, scientific or defense program. Available in All collected.'
     return x
 
 def window_status(end,start=None):

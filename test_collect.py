@@ -21,6 +21,12 @@ class CollectorTests(unittest.TestCase):
     def test_cyber_training_not_match(self):
         x=collect.classify(self.item('Training-based Workforce Development for Advanced Cyberinfrastructure','Workforce training'))
         self.assertEqual(x['fit'],'Unlikely fit')
+    def test_stretch_partnership_all_sources(self):
+        for source in ['Federal','NYC','NYS']:
+            x=self.item('Community nutrition and workforce capacity','Job training and nutrition','State governments')
+            x['source']=source
+            self.assertEqual(collect.classify(x)['fit'],'Possible fit')
+            self.assertIn('partner',x['why'])
     def test_missing_deadline_needs_check(self):
         self.assertEqual(collect.window_status(None),'Check window')
     def test_closed(self):

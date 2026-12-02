@@ -47,6 +47,34 @@ def plain(value):
     text=str(value or '')
     return BeautifulSoup(text, 'html.parser').get_text(' ', strip=True) if '<' in text else html.unescape(text)
 
+def federal_relevance(x):
+    # Only program scope, not boilerplate eligibility or attachment references, establishes relevance.
+    if x.get('detail_status')!='read':return x
+    scope=x['title']+' '+x.get('description','')
+    direct=re.search(r'food bank|foodbank|food pantr|food recover|food rescue|food insecur|emergency food|nutrition assistance|supplemental nutrition assistance|hunger relief|meal delivery|congregate meal|home.delivered meal|community food',scope,re.I)
+    operational=re.search(r'facility improvement|cold storage|warehouse equipment|nonprofit capacity|community development|community services block|volunteer|americorps|diesel emissions reduction|food waste|workforce development|job training|benefits enrollment',x['title'],re.I)
+    specialist=re.search(r'advanced cyberinfrastructure|research|clinical|\bSTEM\b|\bNASA\b|\bROSES\b|defense|department of war|army|navy|air force|embassy|consulate|genome|quantum|fellowship|doctoral|university|universities',x['title'],re.I)
+    if specialist or not (direct or operational):
+        x['fit']='Unlikely fit'
+        x['why']='No direct food-assistance or applicable operating-funding purpose identified. Available in All collected.'
+    elif x['fit']=='Possible fit':
+        x['why']='Food-assistance program overlap.' if direct else 'Potential operating or community-program funding; check NYC and nonprofit eligibility.'
+    return x
+
+
+def passport_detail(x):
+    with urllib.request.urlopen(x['url'],timeout=45) as response:
+        soup=BeautifulSoup(response.read(),'html.parser')
+    epin=soup.select_one('input[id*="txtBpmEpin"]')
+    description=soup.select_one('textarea[id$="txtRfpProcess"]')
+    if not epin or epin.get('value','').strip()!=x['id'].strip() or not description:
+        raise ValueError('Public RFx identity or description unavailable')
+    text=plain(description.get_text())
+    if not text.strip():raise ValueError('Public RFx description empty')
+    x.update(description=text,detail_status='read')
+    x['documents']=[{'title':a.get_text(' ',strip=True) or 'Funding document','url':a['href'].strip()} for a in soup.select('a[href]') if a['href'].startswith('https://') and re.search(r'pdf|download|attachment',a['href'],re.I)]
+    return classify(x)
+
 def classify(x):
     text=' '.join(str(x.get(k,'') or '') for k in ['title','description','eligibility','document_text'])
     title=x['title'];x['topics']=[k for k,v in TOPICS.items() if re.search(v,text,re.I)]
@@ -74,6 +102,7 @@ def classify(x):
         x['fit']='Strong fit' if x['id']=='FRI 2026' else 'Possible fit'
         x['topics']=x['topics'] or ['Food access']
     x['priority_score']=(30 if 'Food access' in x['topics'] else 0)+len(x['topics'])+sum((100 if k=='Food access' else 15) for k,pattern in TOPICS.items() if re.search(pattern,title,re.I))
+    if x['source']=='Federal':federal_relevance(x)
     return x
 
 def window_status(end,start=None):
@@ -299,29 +328,33 @@ def city_complete():
             if pages>=1000:raise ValueError('PASSPort safety page limit reached')
             old=rows[0]['id'];nxt.click()
             page.wait_for_function("old=>document.querySelector('tr[data-object-type=rfp]')?.dataset.id!==old",arg=old,timeout=60000)
-        detail_page=browser.new_page(timezone_id='America/New_York')
         for x in passport:
             try:
-                detail_page.goto(x['url'],wait_until='domcontentloaded',timeout=45000)
-                content=detail_page.locator('#mainContentDiv')
-                content.wait_for(timeout=15000)
-                text=content.inner_text()
-                if len(text)<250 or x['id'] not in text:raise ValueError('Public detail unavailable')
-                x.update(description=text,detail_status='read')
-                x['documents']=content.locator('a[href]').evaluate_all("aa=>aa.map(a=>({title:a.innerText,url:a.href})).filter(a=>a.url.startsWith('https://')&&/pdf|download|attachment/i.test(a.url))")
-                classify(x)
-            except Exception:x['detail_status']='unavailable'
+                try:
+                    passport_detail(x)
+                except (ValueError, TimeoutError, urllib.error.URLError):
+                    time.sleep(1)
+                    passport_detail(x)
+            except Exception as e:
+                x['detail_status']='unavailable'
+                x['detail_error']=str(e)[:180]
         browser.close()
-    merged={x['id']:x for x in records+passport}
-    return list(merged.values()),dict(state='ok' if all(x['detail_status']=='read' for x in merged.values()) else 'partial',checked=STAMP,scanned=n,retained=len(merged),details_read=sum(x['detail_status']=='read' for x in merged.values()),listing_complete=True,note=f'PASSPort public navigator ({pages} pages) plus City Record solicitations. Contracts are labelled separately from grants.')
+    merged={x['id']:x for x in records}
+    for x in passport:
+        prior=merged.get(x['id'])
+        if x['detail_status']!='read' and prior and prior['detail_status']=='read':
+            x.update(description=prior['description'],detail_status='read',detail_source='City Record fallback')
+            classify(x)
+        merged[x['id']]=x
+    return list(merged.values()),dict(state='ok' if all(x['detail_status']=='read' for x in merged.values()) else 'partial',checked=STAMP,scanned=n,retained=len(merged),details_read=sum(x['detail_status']=='read' for x in merged.values()),listing_complete=True,note=f'PASSPort: {pages} listing pages; '+str(sum(x['detail_status']!='read' for x in merged.values()))+' details unavailable. City Record included.')
 
 def city():
     try:
         return city_complete()
-    except Exception:
+    except Exception as e:
         records, scanned = city_record()
         return records, dict(state='partial',checked=STAMP,scanned=scanned,retained=len(records),details_read=len(records),listing_complete=False,
-            note='City Record checked; PASSPort full refresh could not complete. NYC coverage is partial. Open the public navigator to check additional solicitations.')
+            note='City Record checked; PASSPort incomplete: '+str(e)[:180])
 
 def main():
     path=ROOT/'opportunities.json'

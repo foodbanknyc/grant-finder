@@ -344,7 +344,12 @@ def main():
     with cf.ThreadPoolExecutor(max_workers=3) as pool:output['items']=list(pool.map(review_documents,output['items']))
     tmp=path.with_suffix('.tmp');tmp.write_text(json.dumps(output,indent=2));tmp.replace(path)
     build()
-    if any(s['state']!='ok' for s in output['sources'].values()):sys.exit(1)
+    for name, status in output['sources'].items():
+        if status['state'] != 'ok':
+            message = (name + ': ' + status.get('note', 'Incomplete source coverage')).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+            print('::warning::' + message)
+    if all(s['state']=='error' for s in output['sources'].values()):
+        raise RuntimeError('All sources failed; no fresh collection available')
 
 def build():
     raw=(ROOT/'opportunities.json').read_text().replace('</','<\\/')

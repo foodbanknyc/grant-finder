@@ -15,6 +15,12 @@ class CollectorTests(unittest.TestCase):
     def test_restricted_eligibility_ranked_not_deleted(self):
         x=collect.classify(self.item('Food assistance','For schools','State governments'))
         self.assertEqual(x['fit'],'Unlikely fit');self.assertEqual(x['id'],'test')
+    def test_generic_federal_technology_not_match(self):
+        x=collect.classify(self.item('Science instruments','Funding for technology and equipment'))
+        self.assertEqual(x['fit'],'Unlikely fit')
+    def test_cyber_training_not_match(self):
+        x=collect.classify(self.item('Training-based Workforce Development for Advanced Cyberinfrastructure','Workforce training'))
+        self.assertEqual(x['fit'],'Unlikely fit')
     def test_missing_deadline_needs_check(self):
         self.assertEqual(collect.window_status(None),'Check window')
     def test_closed(self):

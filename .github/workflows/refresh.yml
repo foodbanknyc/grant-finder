@@ -20,6 +20,9 @@ jobs:
       name: github-pages
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -34,7 +37,16 @@ jobs:
           git config user.email 'actions@users.noreply.github.com'
           git add opportunities.json index.html
           git diff --staged --quiet || git commit -m 'Refresh government opportunities'
-          git push
+          for attempt in 1 2 3; do
+            git fetch origin main
+            git rebase origin/main
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            echo "Branch advanced during push; retrying ($attempt/3)."
+          done
+          echo "::error::Could not save refreshed data after three attempts."
+          exit 1
       - run: mkdir -p public && cp index.html opportunities.json public/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

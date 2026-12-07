@@ -7,6 +7,7 @@ on:
     paths: ['template.html', 'collect.py', '.github/workflows/refresh.yml']
   workflow_dispatch:
 permissions:
+  actions: read
   contents: write
   pages: write
   id-token: write
@@ -52,4 +53,32 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public
-      - uses: actions/deploy-pages@v4
+      - name: Wait for uploaded Pages artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          for attempt in {1..12}; do
+            count=$(gh api "repos/$REPO/actions/runs/$RUN_ID/artifacts?name=github-pages" --jq '[.artifacts[] | select(.name == "github-pages" and .expired == false)] | length') || count=0
+            if [ "$count" -eq 1 ]; then
+              echo "Pages artifact is available."
+              exit 0
+            fi
+            echo "Waiting for Pages artifact metadata ($attempt/12)."
+            sleep 10
+          done
+          echo "::error::Uploaded Pages artifact was not discoverable after two minutes."
+          exit 1
+      - name: Deploy Pages
+        id: deploy
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - name: Pause before deployment retry
+        if: steps.deploy.outcome == 'failure'
+        run: |
+          echo "::warning::Initial Pages deployment failed; retrying the uploaded snapshot."
+          sleep 20
+      - name: Retry Pages deployment
+        if: steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@v4

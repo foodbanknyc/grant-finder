@@ -55,3 +55,8 @@ Tests: `python test_collect.py` and `node test_filters.cjs` (Node only needed fo
 
 ## Included snapshot — November 23, 2026
 790 federal posted listings scanned; 788 retained with synopses and eligibility retrieved. All 36 SFS listings retained and public abstracts retrieved. NYC City Record contributed 135 deduplicated solicitations; PASSPort coverage remains incomplete. Total: 959 retained records before your filters. Some have unclear windows or low relevance and are hidden by the defaults. Linked PDF extraction was attempted for potential matches; failed or unreviewed documents remain labelled.
+
+
+## Production operations
+
+See [OPERATIONS.md](OPERATIONS.md) for reliability controls, security review, cost estimates, heartbeat behavior and recovery procedures.

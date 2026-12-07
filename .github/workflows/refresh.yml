@@ -4,7 +4,7 @@ on:
     - cron: '23 11 * * *'
   push:
     branches: [main]
-    paths: ['template.html', 'collect.py', '.github/workflows/refresh.yml']
+    paths: ['*.py', '*.html', '*.cjs', 'requirements.txt', '.github/workflows/refresh.yml']
   workflow_dispatch:
 permissions:
   actions: read
@@ -16,23 +16,40 @@ concurrency:
   cancel-in-progress: false
 jobs:
   refresh:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     environment:
       name: github-pages
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
+      - name: Maintain repository activity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          git config user.name 'Opportunity refresh'
+          git config user.email 'actions@users.noreply.github.com'
+          python heartbeat.py
       - run: pip install -r requirements.txt
+      - name: Validate collector and frontend
+        run: |
+          python collect.py --build
+          python -m unittest discover -p 'test_*.py'
+          node test_filters.cjs
       - run: python -m playwright install --with-deps chromium
       - name: Collect public listings
         id: collect
         run: python collect.py
       - name: Save refreshed data and source health
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name 'Opportunity refresh'
           git config user.email 'actions@users.noreply.github.com'
@@ -48,11 +65,16 @@ jobs:
           done
           echo "::error::Could not save refreshed data after three attempts."
           exit 1
+      - name: Validate generated snapshot
+        run: |
+          python -m unittest discover -p 'test_*.py'
+          node test_filters.cjs
       - run: mkdir -p public && cp index.html opportunities.json public/
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: public
+          retention-days: 1
       - name: Wait for uploaded Pages artifact
         env:
           GH_TOKEN: ${{ github.token }}
@@ -73,7 +95,7 @@ jobs:
       - name: Deploy Pages
         id: deploy
         continue-on-error: true
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
       - name: Pause before deployment retry
         if: steps.deploy.outcome == 'failure'
         run: |
@@ -81,4 +103,4 @@ jobs:
           sleep 20
       - name: Retry Pages deployment
         if: steps.deploy.outcome == 'failure'
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

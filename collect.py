@@ -10,6 +10,9 @@ import hashlib
 import html
 import logging
 import io
+import base64
+import urllib.error
+from safe_documents import extract_document, validate_url
 import time
 import urllib.parse
 import urllib.request
@@ -40,8 +43,26 @@ logging.getLogger('pypdf').setLevel(logging.ERROR)
 def request(url, payload=None):
     data = json.dumps(payload).encode() if payload is not None else None
     req = urllib.request.Request(url, data=data, headers={'User-Agent':'FBNYC-OpportunityFinder/1.0', 'Content-Type':'application/json'})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return json.load(r)
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                raw=r.read(20*1024*1024+1)
+                if len(raw)>20*1024*1024:raise ValueError('API response too large')
+                return json.loads(raw)
+        except urllib.error.HTTPError as e:
+            if e.code not in (429,500,502,503,504) or attempt==2:raise
+        except (urllib.error.URLError,TimeoutError):
+            if attempt==2:raise
+        time.sleep(2**attempt)
+
+
+def retry_source(fn):
+    for attempt in range(3):
+        try:return fn()
+        except (urllib.error.URLError,TimeoutError,ValueError):
+            if attempt==2:raise
+            time.sleep(2**attempt)
+
 
 def plain(value):
     text=str(value or '')
@@ -49,7 +70,8 @@ def plain(value):
 
 
 def passport_detail(x):
-    with urllib.request.urlopen(x['url'],timeout=45) as response:
+    validate_url(x['url'])
+    with urllib.request.urlopen(x['url'],timeout=30) as response:
         soup=BeautifulSoup(response.read(),'html.parser')
     epin=soup.select_one('input[id*="txtBpmEpin"]')
     description=soup.select_one('textarea[id$="txtRfpProcess"]')
@@ -83,7 +105,9 @@ def classify(x):
     # Reviews never override source status, source dates or newly fetched award fields.
     if x['source']=='NYS' and x['id'] in CURATED:
         source_description=x.get('description','')
+        live_fields={k:x.get(k) for k in ('start','end','checked','availability','min','max')}
         x.update(CURATED[x['id']])
+        x.update({k:v for k,v in live_fields.items() if v is not None})
         if x.get('detail_status')=='read':x['description']=source_description
         x['fit']='Strong fit' if x['id']=='FRI 2026' else 'Possible fit'
         x['topics']=x['topics'] or ['Food access']
@@ -167,20 +191,16 @@ def review_documents(x):
     urls=list(dict.fromkeys(urls))
     if x['fit'] not in ('Strong fit','Possible fit') or not urls:return x
     read=0;texts=[]
-    for url in urls:
+    for url in urls[:3]:
         try:
             key=CACHE/('document-'+hashlib.sha256(url.encode()).hexdigest()+'.txt')
             if key.exists() and time.time()-key.stat().st_mtime<20*3600:text=key.read_text()
             else:
-                with urllib.request.urlopen(url,timeout=20) as r:raw=r.read(20*1024*1024+1)
-                if len(raw)>20*1024*1024:raise ValueError('Document over size limit')
-                from pypdf import PdfReader
-                text='\n'.join(p.extract_text() or '' for p in PdfReader(io.BytesIO(raw)).pages)
-                if len(text.strip())<100:raise ValueError('PDF requires OCR')
+                text=extract_document(url)
                 tmp=key.with_name(key.name+str(time.time_ns())+'.tmp');tmp.write_text(text);tmp.replace(key)
             read+=1;texts.append(text)
         except Exception:pass
-    x['document_status']=f'{read} of {len(urls)} linked PDFs text-extracted; requirements still need writer verification'
+    x['document_status']=f'{read} of {len(urls)} linked PDFs text-extracted (up to 3 documents, 40 pages each); requirements need verification'
     x['document_text']='\n'.join(texts)
     return classify(x)
 
@@ -295,7 +315,10 @@ def city_record():
 
 def city_complete():
     from playwright.sync_api import sync_playwright
-    records,n=city_record();seen=set();pages=0;passport=[]
+    city_error=None
+    try:records,n=city_record()
+    except Exception as e:records,n=[],0;city_error=str(e)[:180]
+    seen=set();pages=0;passport=[]
     with sync_playwright() as p:
         browser=p.chromium.launch(headless=True, executable_path=shutil.which("chromium") or None)
         page=browser.new_page(timezone_id='America/New_York')
@@ -343,7 +366,7 @@ def city_complete():
             x.update(description=prior['description'],detail_status='read',detail_source='City Record fallback')
             classify(x)
         merged[x['id']]=x
-    return list(merged.values()),dict(state='ok' if all(x['detail_status']=='read' for x in merged.values()) else 'partial',checked=STAMP,scanned=n,retained=len(merged),details_read=sum(x['detail_status']=='read' for x in merged.values()),listing_complete=True,note=f'PASSPort: {pages} listing pages; '+str(sum(x['detail_status']!='read' for x in merged.values()))+' details unavailable. City Record included.')
+    return list(merged.values()),dict(state='ok' if not city_error and all(x['detail_status']=='read' for x in merged.values()) else 'partial',checked=STAMP,scanned=n,retained=len(merged),details_read=sum(x['detail_status']=='read' for x in merged.values()),listing_complete=not bool(city_error),note=f'PASSPort: {pages} listing pages; '+str(sum(x['detail_status']!='read' for x in merged.values()))+' details unavailable. '+('City Record unavailable: '+city_error if city_error else 'City Record included.'))
 
 def city():
     try:
@@ -358,7 +381,7 @@ def main():
     previous=json.loads(path.read_text()) if path.exists() else {'items':[],'sources':{}}
     output={'generated':STAMP,'items':[],'sources':{}}
     with cf.ThreadPoolExecutor(max_workers=3) as pool:
-        jobs={name:pool.submit(fn) for name,fn in [('NYC',city),('Federal',federal),('NYS',state)]}
+        jobs={name:pool.submit(retry_source,fn) for name,fn in [('NYC',city),('Federal',federal),('NYS',state)]}
         for name,job in jobs.items():
             try:
                 items,status=job.result();print(name,len(items),'matches;',status['scanned'],'screened')
@@ -382,9 +405,13 @@ def main():
         raise RuntimeError('All sources failed; no fresh collection available')
 
 def build():
-    raw=(ROOT/'opportunities.json').read_text().replace('</','<\\/')
+    raw=(ROOT/'opportunities.json').read_text().replace('<','\\u003c')
     html=(ROOT/'template.html').read_text().replace('/*__DATA__*/',raw)
-    (ROOT/'index.html').write_text(html)
+    scripts=re.findall(r'<script>(.*?)</script>',html,re.S)
+    hashes=' '.join("'sha256-"+base64.b64encode(hashlib.sha256(t.encode()).digest()).decode()+"'" for t in scripts)
+    policy="default-src 'none'; script-src "+hashes+"; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'"
+    html=html.replace('<!--CSP-->', '<meta http-equiv="Content-Security-Policy" content="'+policy+'">')
+    tmp=ROOT/'index.html.tmp';tmp.write_text(html);tmp.replace(ROOT/'index.html')
 
 if __name__=='__main__':
     if '--build' in sys.argv:build()

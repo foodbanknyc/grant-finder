@@ -1,7 +1,9 @@
 name: Refresh government opportunities
 on:
   schedule:
-    - cron: '23 11 * * *'
+    # Independent attempts every six hours recover from isolated missed triggers.
+    # GitHub schedules are best-effort; the external freshness check covers longer gaps.
+    - cron: '23 5,11,17,23 * * *'
   push:
     branches: [main]
     paths: ['*.py', '*.html', '*.cjs', 'requirements.txt', '.github/workflows/refresh.yml']

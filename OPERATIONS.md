@@ -1,10 +1,11 @@
 # Grant Finder operations and launch review
 
-Reviewed December 7, 2026. This is a public, read-only discovery app, not an eligibility decision system. Broad stretch/partnership matches remain intentionally included. Writers must verify the official notice before applying.
+Security reviewed December 7, 2026; scheduling resilience updated December 9, 2026. This is a public, read-only discovery app, not an eligibility decision system. Broad stretch/partnership matches remain intentionally included. Writers must verify the official notice before applying.
 
 ## Reliability
 
-- Daily GitHub Actions schedule: 11:23 UTC. GitHub may delay or drop scheduled runs; this is not a guaranteed-time service.
+- GitHub Actions attempts a refresh every six hours at 05:23, 11:23, 17:23 and 23:23 UTC (00:23, 06:23, 12:23 and 18:23 EST). Each attempt runs the full collection and deployment, so one missed trigger does not require manual recovery. Runs are serialized. GitHub may delay or drop scheduled runs; these attempts share its scheduler and are not a guaranteed-time service.
+- An independent ChatGPT health check was enabled for the owner on December 9, 2026, every six hours. It alerts in ChatGPT if the workflow is disabled, no successful refresh/deployment or published snapshot is newer than 30 hours, a source check is older than 48 hours, or monitoring access fails. Healthy checks are silent. The monitor is account-managed outside this repository and depends on the owner's ChatGPT/GitHub connection; it does not automatically repair code or guarantee immediate alerts.
 - Network/API retries are bounded. City Record failure no longer prevents an independent PASSPort scan. Failed sources retain their original check dates and previous results.
 - Listings more than 48 hours past their individual check move from Open now to Check window. They remain accessible through Open + unclear windows.
 - Tests run before collection and before publication. Jobs stop after 30 minutes. All-source failures and persistent deployment failures still produce failure notifications.
@@ -24,9 +25,9 @@ Reviewed December 7, 2026. This is a public, read-only discovery app, not an eli
 
 ## Cost estimate
 
-The repository is public and uses a standard GitHub-hosted Ubuntu runner: expected Actions compute charge $0 under current GitHub policy. Recent complete runs take roughly 4–8 minutes; budget 150–300 minutes/month for daily operation and occasional retries. A 30-minute timeout caps a single normal job. One-day retention keeps only about a day's Pages artifacts (recent archives around 9–14 MB).
+The repository is public and uses a standard GitHub-hosted Ubuntu runner: expected Actions compute charge $0 under current GitHub policy. Recent complete runs take roughly 4–8 minutes; budget 600–1,200 minutes/month for four daily attempts and occasional retries. A 30-minute timeout caps a single normal job. One-day retention keeps only about a day's Pages artifacts (recent archives around 9–14 MB).
 
-If moved to a private repository, 150–300 standard Linux minutes at $0.006/minute would be $0.90–$1.80/month before included allowances, plus any storage overages. Organization-wide usage and plans affect the actual bill. No Candid/API/AI subscription is used. Recheck prices when changing repository visibility or runner size.
+If moved to a private repository, 600–1,200 standard Linux minutes at $0.006/minute would be $3.60–$7.20/month before included allowances, plus any storage overages. Organization-wide usage and plans affect the actual bill. No Candid/API/AI subscription is used. Recheck prices when changing repository visibility or runner size.
 
 Official references:
 - https://docs.github.com/en/billing/concepts/product-billing/github-actions
@@ -39,5 +40,5 @@ Official references:
 2. If one source is stale, inspect Scan coverage and the warning in the run logs. Use official notices while it recovers.
 3. To refresh manually: Run workflow on main, rather than re-running an obsolete commit.
 4. For rollback, revert the faulty source commit and Run workflow. Do not force-push or replace current data with an old downloaded ZIP.
-5. If a workflow is disabled, re-enable it in Actions and run it manually. If freshness must be guaranteed independently of GitHub scheduling, use a separately hosted uptime/snapshot-age monitor; one is not configured by this repository.
+5. If a workflow is disabled, re-enable it in Actions and run it manually. If freshness must be guaranteed independently of GitHub scheduling, use a separately hosted uptime/snapshot-age monitor; the owner's independent ChatGPT check is configured outside this repository. It detects stale updates but does not provide an independent refresh trigger.
 6. Review dependency updates and the run history monthly. Never add credentials, internal application notes or sensitive records to this public repository.
